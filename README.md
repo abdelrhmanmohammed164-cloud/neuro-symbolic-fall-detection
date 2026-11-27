@@ -15,7 +15,7 @@ compared one to one with the paper's Table 4.
 | Neural stream: ensemble of 3 neck-centred ST-GCN seeds (`neural_ensemble.py`, `scripts/train_ensemble.sh`) | URFD out-of-fold: MCC 0.547, F1 0.619, precision 0.570. GMDCSA-24 (160 unseen videos, all 6 models): MCC 0.530, precision 0.829; `reports/external_gmdcsa24/external_test.md`. The ensemble was chosen after both test sets had been seen, so these numbers are post-hoc |
 | Symbolic stream: improved V3 (`symbolic_v3_improved.py`, `evaluate_symbolic_v3.py`) | Neck height in metres from the Kinect, V3 rules with a 1 s descent window, a minimum drop and V3's latch, chosen per fold by inner group CV on train+val. URFD test: precision 0.796, recall 0.396, F1 0.528, MCC 0.513, 30/30 falls, 28/40 ADL videos without alarm; `reports/symbolic_v3_precision/` |
 
-**Dashboard:** open `dashboard/dashboard.html` in a browser (see `dashboard/README.md`).
+**Dashboard:** open `dashboard/dashboard.html` in a browser (see `dashboard/README.md`); rebuild it after new results with `python scripts/build_dashboard.py`.
 
 Check what this checkout can run with `python preflight.py`, and the split integrity with `data_audit.py` (`reports/data_integrity_audit.json`).
 
