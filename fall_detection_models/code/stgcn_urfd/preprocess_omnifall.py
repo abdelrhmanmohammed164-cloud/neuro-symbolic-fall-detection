@@ -86,7 +86,12 @@ class Pose:
             try:
                 m = RTMO(rtmo_path, score_thr=det_thr, backend="onnxruntime", device=dev)
                 m(np.zeros((480, 640, 3), np.uint8))
+                sess = getattr(m, "session", None)
+                providers = sess.get_providers() if sess is not None else []
+                if dev == "cuda" and providers and "CUDAExecutionProvider" not in providers:
+                    dev = "cpu"                         # onnxruntime fell back silently
                 self.model, self.device = m, dev
+                print(f"RTMO running on {dev} (providers: {providers or 'unknown'})", flush=True)
                 break
             except Exception as e:                      # e.g. no CUDA provider
                 print(f"RTMO on {dev} failed ({type(e).__name__}: {e})")
@@ -197,7 +202,7 @@ def main():
             m = process(nm, segs[nm], pose, a, cfg)
             if m["label_coverage"] < MIN_COVERAGE:
                 low.append((nm, m["label_coverage"]))
-            print(f"[{k}/{len(todo)}] {nm}: {m['frames']} frames @ {TARGET_FPS:g} fps "
+            print(f"[{k}/{len(todo)}] {nm} ({time.time() - t0:.0f} s): {m['frames']} frames @ {TARGET_FPS:g} fps "
                   f"(src {m['src_fps']:.1f}), fall frames {m['fall_frames']}, coverage {m['label_coverage']:.2f}")
         except Exception as e:
             errors.append((nm, f"{type(e).__name__}: {e}"))
