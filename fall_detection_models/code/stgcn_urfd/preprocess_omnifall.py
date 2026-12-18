@@ -52,7 +52,9 @@ def video_path(root, info):
 
 
 def read_video(path):
-    """Yields (frame_bgr, t_seconds, fps) with t = frame_index / fps."""
+    """Yields (frame_bgr, t_container_s, fps, frame_index / fps). Many phone/laptop videos have a
+    variable frame rate (GMDCSA-24: gaps of 32 to 112 ms), so the container timestamp is the
+    real time of the frame; index / fps is the fallback when the container times are unusable."""
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():
         raise IOError(f"cannot open {path}")
@@ -65,9 +67,15 @@ def read_video(path):
         ok, img = cap.read()
         if not ok:
             break
-        yield img, i / fps, fps
+        yield img, cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0, fps, i / fps
         i += 1
     cap.release()
+
+
+def usable_times(ts):
+    """Container timestamps are used when they start near 0 and increase strictly."""
+    ts = np.asarray(ts, float)
+    return len(ts) > 0 and np.all(np.isfinite(ts)) and abs(ts[0]) < 0.5 and (len(ts) < 2 or np.all(np.diff(ts) > 0))
 
 
 class Pose:
@@ -86,8 +94,8 @@ class Pose:
             raise RuntimeError("RTMO could not be loaded")
 
     def video(self, path):
-        raws, ts, prev, hw, fps = [], [], None, None, None
-        for img, t, fps in read_video(path):
+        raws, ts, ts_idx, prev, hw, fps = [], [], [], None, None, None
+        for img, t, fps, t_idx in read_video(path):
             hw = img.shape[:2]
             k, s = self.model(img)
             k, s = np.asarray(k), np.asarray(s)
@@ -96,10 +104,13 @@ class Pose:
             if i is not None:
                 kp[:, :2], kp[:, 2] = k[i], s[i]
                 prev = (k[i, 5] + k[i, 6]) / 2
-            raws.append(kp); ts.append(t)
+            raws.append(kp); ts.append(t); ts_idx.append(t_idx)
         if not raws:
             raise IOError(f"{path}: no frames decoded")
-        return np.stack(raws), np.asarray(ts), hw, fps
+        ts = np.asarray(ts)
+        if not usable_times(ts):
+            ts = np.asarray(ts_idx)
+        return np.stack(raws), ts, hw, fps
 
 
 def process(name, info, pose, a, cfg):
@@ -117,7 +128,7 @@ def process(name, info, pose, a, cfg):
     x[1, ..., 0] = np.where(miss, 0, j14[..., 1] / H)
     x[2, ..., 0] = np.where(miss, 0, j14[..., 2])
     meta = dict(name=name, dataset=info["dataset"], path=info["path"], cam=info["cam"], subject=info["subject"],
-                src_fps=src_fps, src_frames=len(src_t), target_fps=TARGET_FPS, frames=len(dst_t), img_hw=[H, W],
+                src_fps=src_fps, src_frames=len(src_t), src_last_t=float(src_t[-1]), target_fps=TARGET_FPS, frames=len(dst_t), img_hw=[H, W],
                 label_coverage=coverage, fall_frames=int((fl == 1).sum()),
                 person_frames=int((~np.isnan(raw[:, 0, 0])).sum()), config_fp=cfg, code_version=CODE_VERSION,
                 pose_device=pose.device)

@@ -164,6 +164,15 @@ def _():
         shutil.rmtree(tmp)
 
 
+@test("container timestamps are used only when they start at 0 and increase")
+def _():
+    import preprocess_omnifall as P
+    assert P.usable_times([0.0, 0.032, 0.064, 0.208])          # variable frame rate is fine
+    assert not P.usable_times([0.0, 0.032, 0.032])               # repeated time
+    assert not P.usable_times([3.0, 3.1])                        # does not start near 0
+    assert not P.usable_times([0.0, float("nan")])
+
+
 @test("URFD folders (no sequence_labels.csv) keep the name rule")
 def _():
     from dataset import load_sequences
