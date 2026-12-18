@@ -37,7 +37,11 @@ def is_sequence_file(fn):
 
 
 def load_sequences(data_dir, labels_csv=None, names=None):
+    """Video labels: labels_csv if given, else <data_dir>/sequence_labels.csv if present
+    (OmniFall, written by preprocess_omnifall.py), else 1 for names starting with "fall" (URFD)."""
     override = {}
+    if labels_csv is None and os.path.exists(os.path.join(data_dir, "sequence_labels.csv")):
+        labels_csv = os.path.join(data_dir, "sequence_labels.csv")
     if labels_csv:
         with open(labels_csv) as f:
             for row in csv.DictReader(f):

@@ -11,6 +11,9 @@ Only the files the two active models need. Earlier versions are in the git histo
 | `make_frame_labels.py` | Per-frame fall labels from the URFD feature CSVs |
 | `summarize_preprocessing.py` | Summary table after preprocessing |
 | `preprocess_external.py` | The same preprocessing for GMDCSA-24 (external test of the neural stream) |
+| `omnifall_data.py` | OmniFall labels: 16 classes to fall/not fall (fall and fallen = 1), segments to per-frame labels at 30 fps, the official OmniFall split in the format `train.py` reads |
+| `preprocess_omnifall.py` | OmniFall videos to the same skeleton files as URFD: RTMO-l at the video's own frame rate, then resampled to 30 fps. `--shard i/n` and a time budget for Kaggle sessions; finished videos are skipped |
+| `tests_omnifall.py` | 9 offline checks for the two files above (labels, resampling, names, split, one synthetic video end to end) |
 
 Outputs go to `processed_data/cfg_<fingerprint>/urfd_npy/`. A different configuration gets its own folder, and old outputs are never reused.
 

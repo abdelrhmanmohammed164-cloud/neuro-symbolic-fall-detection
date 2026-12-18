@@ -379,9 +379,19 @@ def t14():
     return "matches sklearn on 1000 random samples; hand example TP2 FN1 FP1 TN1 correct; computed from one dataset-level confusion matrix"
 
 
+def auc(score, y):
+    """Rank AUC of a scalar score for label y (0.5 = no information; 0 or 1 = perfect separation)."""
+    score, y = np.asarray(score, float), np.asarray(y, int)
+    order = np.argsort(score, kind="mergesort")
+    ranks = np.empty(len(score)); ranks[order] = np.arange(1, len(score) + 1)
+    for v in np.unique(score):                                   # average ties
+        m = score == v; ranks[m] = ranks[m].mean()
+    n1, n0 = y.sum(), (1 - y).sum()
+    return float((ranks[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0))
+
+
 @test("15 padding shortcut removed")
 def t15(seqs):
-    from audit_dataset import auc
     pad, y = [], []
     for seed in range(3):
         tr = TrainWindows(seqs, 80, 64, 10, seed=seed)
@@ -400,7 +410,6 @@ def t15(seqs):
 def t16(seqs, split_scene, p_pad=0.35):
     """Audit addition: padding vs label INSIDE each fold's training set. Reported as WARN (not FAIL):
     the original p_pad cannot balance per fold. Never blocks training; the values go into the report."""
-    from audit_dataset import auc
     name = "16 padding vs label per training fold (report)"
     try:
         sp = json.load(open(split_scene)); by = {s["name"]: s for s in seqs}; parts = []; worst = 0.0
