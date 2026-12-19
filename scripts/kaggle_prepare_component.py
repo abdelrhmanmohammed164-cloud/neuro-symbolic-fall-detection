@@ -115,7 +115,10 @@ def main():
     names = {r["dataset"] for r in rows}
     assert names == {a.component}, (names, a.component)
     assert list(OD.ACTIVITY_LABELS) == list(omnifall.ACTIVITY_LABELS), "class order changed in the package"
-    split = OD.build_split(parts, a.config)
+    split = OD.build_split(parts, a.config, on_overlap="first")
+    if split.get("overlaps"):
+        print(len(split["overlaps"]), "videos listed in two parts of the official split; kept only in the first of "
+              "train, val, test", flush=True)
     vids = OD.group_videos(rows)
     f = split["folds"][0]
     print(a.config, {k: len(f[k]) for k in ("train", "val", "test")}, "videos;", len(vids), "in all", flush=True)

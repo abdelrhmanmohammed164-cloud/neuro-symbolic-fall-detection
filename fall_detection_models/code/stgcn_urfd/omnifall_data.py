@@ -114,21 +114,30 @@ def group_videos(rows):
     return vids
 
 
-def build_split(split_rows, config):
+def build_split(split_rows, config, on_overlap="raise"):
     """split_rows: {"train": rows, "validation": rows, "test": rows} from one OmniFall config.
     Returns the split dict in the format train.py reads (mode, folds[0] with train/val/test,
-    fingerprint). Raises if a video sits in two parts."""
+    fingerprint). A video listed in two parts raises, unless on_overlap="first": then it stays only in the
+    first part in the order train, val, test (so no evaluation runs on a video that is also trained on), and
+    the split records every such video under "overlaps"."""
     part_names = {"train": "train", "validation": "val", "test": "test"}
-    fold, owner = {"fold": 0}, {}
+    fold, owner, overlaps = {"fold": 0}, {}, []
     for hf_part, ours in part_names.items():
         names = sorted(group_videos(split_rows.get(hf_part, [])))
+        keep = []
         for n in names:
             if n in owner:
-                raise ValueError(f"{n} is in both {owner[n]} and {ours}")
+                if on_overlap != "first":
+                    raise ValueError(f"{n} is in both {owner[n]} and {ours}")
+                overlaps.append(dict(video=n, kept_in=owner[n], removed_from=ours))
+                continue
             owner[n] = ours
-        fold[ours] = names
+            keep.append(n)
+        fold[ours] = keep
     split = dict(mode=f"omnifall:{config}", source="OmniFall official split (arXiv:2505.19889)",
                  n_sequences=len(owner), folds=[fold])
+    if overlaps:
+        split["overlaps"] = overlaps
     split["fingerprint"] = hashlib.sha256(json.dumps(
         {k: split[k] for k in ("mode", "folds")}, sort_keys=True).encode()).hexdigest()
     return split
