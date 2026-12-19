@@ -73,8 +73,19 @@ def clip_indices(n_frames, start, end, rng=None):
 
 
 class Clips:
+    CACHE = 48                                         # videos kept in memory per loader worker
+
     def __init__(self, segs, train, seed=0):
         self.segs, self.train, self.seed, self.epoch = segs, train, seed, 0
+        self._cache = {}
+
+    def _video(self, f):
+        """jpg bytes and offsets of one video; small per-worker cache, since a video has many segments."""
+        if f not in self._cache:
+            if len(self._cache) >= self.CACHE:
+                self._cache.pop(next(iter(self._cache)))
+            z = np.load(f); self._cache[f] = (z["jpg"], z["offsets"])
+        return self._cache[f]
 
     def __len__(self):
         return len(self.segs)
@@ -84,7 +95,7 @@ class Clips:
         import torch
         sg = self.segs[i]
         rng = random.Random(hash((self.seed, self.epoch, i))) if self.train else None
-        z = np.load(sg["file"]); off = z["offsets"]; jpg = z["jpg"]; n = len(off) - 1
+        jpg, off = self._video(sg["file"]); n = len(off) - 1
         idx = clip_indices(n, sg["start"], sg["end"], rng)
         frames = [cv2.imdecode(jpg[off[k]:off[k + 1]], cv2.IMREAD_COLOR)[:, :, ::-1] for k in idx]
         h, w = frames[0].shape[:2]
@@ -168,9 +179,12 @@ def train(a):
     tds = Clips(tr, train=True, seed=HP["seed"]); vds = Clips(va, train=False)
     steps_per_epoch = math.ceil(len(tds) / (micro * accum))
     opt = torch.optim.AdamW(model.parameters(), lr=HP["lr"], weight_decay=HP["weight_decay"])
-    total = steps_per_epoch * HP["epochs"]; warm = int(HP["warmup"] * total)
-    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: (s + 1) / max(1, warm) if s < warm else
-                                              0.5 * (1 + math.cos(math.pi * (s - warm) / max(1, total - warm))))
+    plan = dict(total=steps_per_epoch * HP["epochs"]); plan["warm"] = int(HP["warmup"] * plan["total"])
+
+    def lr_at(s):                                      # warm-up then cosine; total follows the epochs that fit
+        w, tot = plan["warm"], plan["total"]
+        return (s + 1) / max(1, w) if s < w else 0.5 * (1 + math.cos(math.pi * min(1.0, (s - w) / max(1, tot - w))))
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
     scaler = torch.amp.GradScaler("cuda")
     out = f"{WORK}/videomae_run"; os.makedirs(out, exist_ok=True)
     json.dump(dict(HP, checkpoint=CKPT, micro_batch=micro, accum=accum, train_segments=len(tr),
@@ -194,7 +208,7 @@ def train(a):
             if ep == 0 and i + 1 == 200:          # pre-registered: fewer epochs if 8 do not fit the session
                 per_ep = (time.time() - te) / 200 * len(dl) * 1.15
                 fit = int((HP["time_budget_h"] * 3600 - (time.time() - t0)) // per_ep) + 1
-                epochs = max(1, min(HP["epochs"], fit))
+                epochs = max(1, min(HP["epochs"], fit)); plan["total"] = steps_per_epoch * epochs
                 print(f"about {per_ep / 60:.0f} min per epoch -> {epochs} epochs fit the time budget", flush=True)
             if (i + 1) % 500 == 0:
                 print(f"  epoch {ep} step {i + 1}/{len(dl)} loss {loss_sum / n_b:.3f} ({(time.time() - t0) / 60:.0f} min)",
@@ -208,6 +222,7 @@ def train(a):
             best = m["BAcc"]
             sd = (model.module if hasattr(model, "module") else model).state_dict()
             torch.save(dict(model=sd, epoch=ep, val=m), f"{out}/best_model.pt")
+            np.savez(f"{out}/best_val_predictions.npz", y=y, pred=pr)
             print(f"  saved best (val BAcc {best})", flush=True)
     print(f"training done in {(time.time() - t0) / 60:.0f} min; best val BAcc {best}", flush=True)
 
