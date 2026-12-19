@@ -92,7 +92,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--component", required=True, help="omnifall dataset name, e.g. caucafall")
     ap.add_argument("--config", required=True, help="OmniFall config, e.g. caucafall-cs")
-    ap.add_argument("--check_v1", action="store_true")
+    ap.add_argument("--heights", action="store_true", help="also neck heights (symbolic stream; off since the "
+                    "user chose the neural stream only, as in the OmniFall paper)")
+    ap.add_argument("--check_v1", action="store_true", help="with --heights: v2 against v1 on GMDCSA-24")
     ap.add_argument("--videos_from", default=None,
                     help="glob of an attached input holding omnifall/<component>/video (skips the download)")
     a = ap.parse_args()
@@ -153,6 +155,9 @@ def main():
     shutil.make_archive(f"{WORK}/npy_{tag}", "zip", OUT)
     print(f"skeletons saved after {(time.time() - t0) / 60:.0f} min", flush=True)
 
+    if not a.heights:
+        print(f"done (skeletons only) in {(time.time() - t0) / 60:.0f} min:", sorted(os.listdir(WORK)), flush=True)
+        return
     # 4. heights v2, one process per GPU
     parallel([[sys.executable, "-u", "monocular_neck_height.py", "--npy_dir", OUT, "--segments", seg_file,
                "--video_root", ROOT, "--out_dir", HEI, "--device", "cuda", "--batch", "16", "--fp16",

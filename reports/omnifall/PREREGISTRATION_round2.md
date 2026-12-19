@@ -1,3 +1,6 @@
+> Superseded before any round 2 number by `PREREGISTRATION_videomae.md` (the project owner chose an exact
+> replication of the OmniFall paper with VideoMAE).
+
 # OmniFall round 2: more staged data, then improve both streams. Protocol fixed before any round 2 number
 
 Written after the round 1 test (GMDCSA-24 subject 4) was read once. Everything below is decided on training and

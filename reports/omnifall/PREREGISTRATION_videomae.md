@@ -1,0 +1,36 @@
+# OmniFall replication with VideoMAE: protocol fixed before any number
+
+Decision of the project owner: work exactly as the OmniFall paper (arXiv:2505.19889) does, with its model. This
+replaces the round 2 plan (`PREREGISTRATION_round2.md`: ST-GCN plus symbolic stream), which produced no numbers.
+
+## What the paper fixes, and we copy
+- Model: VideoMAE ViT-B pre-trained on Kinetics-400 (about 87M parameters), fine-tuned end to end.
+- Task: 16-class classification of each annotated segment (OmniFall taxonomy).
+- Data and splits: OF-Staged cross-subject splits per component; training on the union of the train parts.
+- Frames: 16 frames at 7.5 fps (a 2.13 s clip).
+- Metrics, per test component (their Table 3): 16-class balanced accuracy, accuracy, macro-F1; and sensitivity,
+  specificity and F1 for Fall, Fallen and Fall-or-Fallen.
+
+## What the paper does not give (code not released), and our fixed choices
+- Checkpoint: `MCG-NJU/videomae-base-finetuned-kinetics` (Hugging Face), new 16-way head.
+- Input: frames stored at 7.5 fps with short side 224 px; training crop: random resized crop (area 0.6 to 1.0) to
+  224 x 224 and horizontal flip; evaluation: centre crop 224 x 224.
+- Training clip per segment: every training segment once per epoch. A segment at least 2.13 s long gives a clip at
+  a random position inside it; a shorter one gives the clip centred on the segment, extended into the neighbouring
+  frames and kept inside the video.
+- Evaluation clip per segment: one clip centred on the segment, built the same way.
+- Loss: cross-entropy without class weights. AdamW, learning rate 5e-5, weight decay 0.05, linear warm-up over the
+  first 10% of steps then cosine decay, batch 16, float16 mixed precision, 8 epochs, one seed (42).
+- Model selection: the epoch with the highest 16-class balanced accuracy on the union of the validation parts.
+
+## Deviations we cannot avoid
+- CMDFall is not used: its videos need an access request by e-mail. Our training set is OF-Staged without CMDFall.
+- UP-Fall's official split lists 198 videos in two parts and shares subjects 11 (train and val) and 15, 16 (train
+  and test). A video listed twice stays only in its first part (train, then val, then test); the shared subjects
+  are reported.
+- GMDCSA-24's test subject was already read once with the ST-GCN models (round 1); its VideoMAE test numbers are
+  new, but the subject is not unseen by us.
+
+## Test
+Once, after training ends: the selected checkpoint on each component's cross-subject test part, one row per
+component in the layout of the paper's Table 3, next to the paper's VideoMAE (OF-Staged CS) row.
