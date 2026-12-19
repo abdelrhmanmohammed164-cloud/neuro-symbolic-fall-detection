@@ -12,6 +12,9 @@ validation data only. The round 1 test numbers are not used to choose anything.
 - Test parts are not loaded until the last step. GMDCSA-24's test subject was read in round 1, so any GMDCSA-24
   test number in round 2 is reported as a second look; the new components' test parts are read for the first time.
 - Same preprocessing as round 1 (RTMO-l, 14 joints, 30 fps, fall and fallen = 1).
+- Added before any round 2 score, when the UP-Fall labels were first loaded: the official `up_fall-cs` split
+  lists some videos in two parts. Such a video stays only in the first part in the order train, val, test, so
+  nothing is evaluated on a video that is also trained on. The videos moved are listed in the split file.
 
 ## Neck height (symbolic input)
 - New components: `monocular_neck_height.py` v2: same depth model, floor and neck geometry as v1, with the depth
