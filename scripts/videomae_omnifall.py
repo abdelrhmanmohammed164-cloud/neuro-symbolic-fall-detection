@@ -170,6 +170,8 @@ def train(a):
     comps = find_components()
     print("components:", [c["dir"] for c in comps], flush=True)
     tr, va = segment_list(comps, "train"), segment_list(comps, "val")
+    if a.smoke:
+        random.Random(0).shuffle(tr); tr, va = tr[:60 * 16], va[:64]; HP["epochs"] = 1
     print(f"segments: train {len(tr)}, val {len(va)} (test parts not read)", flush=True)
     print("train classes:", {CLASSES[k]: v for k, v in sorted(
         {c: sum(s['label'] == c for s in tr) for c in range(16)}.items())}, flush=True)
@@ -186,7 +188,7 @@ def train(a):
         return (s + 1) / max(1, w) if s < w else 0.5 * (1 + math.cos(math.pi * min(1.0, (s - w) / max(1, tot - w))))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_at)
     scaler = torch.amp.GradScaler("cuda")
-    out = f"{WORK}/videomae_run"; os.makedirs(out, exist_ok=True)
+    out = f"{WORK}/videomae_smoke" if a.smoke else f"{WORK}/videomae_run"; os.makedirs(out, exist_ok=True)
     json.dump(dict(HP, checkpoint=CKPT, micro_batch=micro, accum=accum, train_segments=len(tr),
                    val_segments=len(va), components=[c["dir"] for c in comps]), open(f"{out}/config.json", "w"), indent=1)
     best, hist, t0, epochs = -1.0, [], time.time(), HP["epochs"]
@@ -259,6 +261,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("mode", choices=["train", "test"])
     ap.add_argument("--checkpoint", default=f"{WORK}/videomae_run")
+    ap.add_argument("--smoke", action="store_true", help="GPU check only: 60 training steps, 64 val segments")
     a = ap.parse_args()
     train(a) if a.mode == "train" else test(a)
 
