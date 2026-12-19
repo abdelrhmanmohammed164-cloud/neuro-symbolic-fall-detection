@@ -29,6 +29,44 @@ SHORT = 224
 QUALITY = 90
 
 
+UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/124.0 Safari/537.36")
+ZENODO = {"edf": "EDF.zip", "occu": "OCCU.zip"}
+
+
+def curl(urls, dst, tries=6):
+    """Try each URL in turn, several times, with a browser user agent and resume; True when a file is saved."""
+    for k in range(tries):
+        for u in urls:
+            r = subprocess.run(["curl", "-L", "--fail", "-sS", "-C", "-", "-A", UA, "--retry", "3",
+                                "--retry-delay", "10", "-o", dst, u], capture_output=True, text=True)
+            if r.returncode == 0 and os.path.exists(dst) and os.path.getsize(dst) > 1_000_000:
+                print(f"  got {os.path.basename(dst)} ({os.path.getsize(dst) / 1e9:.2f} GB) from {u}", flush=True)
+                return True
+            print(f"  try {k + 1}: {u} -> {r.stderr.strip()[-200:]}", flush=True)
+        time.sleep(30 * (k + 1))
+    return False
+
+
+def fallback_download(component, root):
+    """Archives for the components whose servers refuse the package's downloader on Kaggle."""
+    d = os.path.join(root, component); os.makedirs(d, exist_ok=True)
+    if component in ZENODO:
+        name = ZENODO[component]; rec = "15494102"
+        urls = [f"https://zenodo.org/records/{rec}/files/{name}?download=1",
+                f"https://zenodo.org/api/records/{rec}/files/{name}/content",
+                f"https://zenodo.org/record/{rec}/files/{name}"]
+        assert curl(urls, os.path.join(d, name)), f"{name}: every download route failed"
+    elif component == "mcfd":
+        base = "www.iro.umontreal.ca/~labimage/Dataset/chute-zip"
+        bad = [n for n in (f"chute{i:02d}.zip" for i in range(1, 25))
+               if not curl([f"https://{base}/{n}", f"http://{base}/{n}"], os.path.join(d, n))]
+        assert not bad, f"mcfd archives not downloaded: {bad}"
+    else:
+        raise RuntimeError(f"no fallback route for {component}")
+    return d
+
+
 def sample_times(duration, fps=FPS):
     return np.arange(int(np.floor(duration * fps + 1e-9))) / fps
 
@@ -81,8 +119,13 @@ def main():
 
     root = f"{TMP}/omnifall"; vdir = f"{root}/{a.component}/video"
     os.makedirs(vdir, exist_ok=True)
-    omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
-                     workers=os.cpu_count())
+    try:
+        omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
+                         workers=os.cpu_count())
+    except RuntimeError as e:                          # the package's own download was refused (403 / 503)
+        print("omnifall download failed:", e, "\n-> fallback download with curl", flush=True)
+        dl = fallback_download(a.component, f"{TMP}/fallback")
+        omnifall.prepare(a.component, consent=True, video_dir=vdir, archive=dl, workers=os.cpu_count())
     shutil.rmtree(f"{TMP}/downloads", ignore_errors=True)
     print(f"videos ready after {(time.time() - t0) / 60:.0f} min", flush=True)
 
