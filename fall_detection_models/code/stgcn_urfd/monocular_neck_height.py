@@ -8,6 +8,9 @@ Per video:
      half resolution.
   2. Focal length: Depth Pro's field-of-view head on the middle frame (one frame per video; the camera is
      static). If Depth Pro is not available, a 60 degree horizontal field of view is assumed and reported.
+     v2 options (round 2, used for the datasets added then): --focal_frames 3 takes the median over three
+     frames (single-frame estimates gave 7 outliers on GMDCSA-24), --fp16 runs the depth model in float16,
+     --shard i/n splits the videos over processes (one per GPU).
   3. Floor plane: per-pixel median of up to 25 depth frames (removes the person); the lower 45% of that
      background is back-projected and a plane is fitted with RANSAC (inliers within 3 cm, normal within 35
      degrees of the camera's vertical axis, 50 degrees as a fallback), then refined by least squares.
@@ -148,18 +151,18 @@ def heights_from_depth(depths, src_t, kp, dst_t, plane, f, scale, radius):
 
 # ------------------------------------------------------------------ models (Kaggle)
 class DepthModel:
-    def __init__(self, device, model_id=DEPTH_MODEL):
+    def __init__(self, device, model_id=DEPTH_MODEL, fp16=False):
         import torch
         from transformers import AutoImageProcessor, AutoModelForDepthEstimation
-        self.torch, self.device, self.model_id = torch, device, model_id
+        self.torch, self.device, self.model_id, self.fp16 = torch, device, model_id, fp16
         self.proc = AutoImageProcessor.from_pretrained(model_id)
         self.model = AutoModelForDepthEstimation.from_pretrained(model_id).to(device).eval()
 
     def __call__(self, rgb_list, out_hw):
         torch = self.torch
-        with torch.no_grad():
+        with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16, enabled=self.fp16 and "cuda" in str(self.device)):
             inp = self.proc(images=rgb_list, return_tensors="pt").to(self.device)
-            pred = self.model(**inp).predicted_depth                    # (B, h, w) metres
+            pred = self.model(**inp).predicted_depth.float()            # (B, h, w) metres
             pred = torch.nn.functional.interpolate(pred[:, None], size=out_hw, mode="bilinear",
                                                    align_corners=False)[:, 0]
         return pred.float().cpu().numpy()
@@ -183,6 +186,14 @@ class FocalModel:
         if not (0.2 * rgb.shape[1] < f < 5 * rgb.shape[1]):
             raise ValueError(f"implausible focal length {f:.0f} px for width {rgb.shape[1]}")
         return f
+
+
+def focal_indices(n_frames, k):
+    """Frames used for the focal length: the middle one (v1, k <= 1), else k frames spread evenly inside
+    the video (the ends are skipped: people walk in and out there)."""
+    if k <= 1:
+        return [n_frames // 2]
+    return sorted(set(np.linspace(0, n_frames - 1, k + 2)[1:-1].round().astype(int).tolist()))
 
 
 def decode(path):
@@ -209,11 +220,16 @@ def run_video(name, info, a, depth_model, focal_model, rng):
     for s in range(0, len(imgs), a.batch):
         depths[s:s + a.batch] = depth_model(imgs[s:s + a.batch], (oh, ow))
     focal_src = "depth_pro"
-    try:
-        f = focal_model(imgs[len(imgs) // 2]) if focal_model is not None else None
-    except Exception as e:                                   # noqa: BLE001
-        print(f"  focal model failed on {name}: {type(e).__name__}: {e}", flush=True)
-        f = None
+    # v1: the middle frame; --focal_frames k > 1: median over k frames spread over the video
+    fidx = focal_indices(len(imgs), a.focal_frames)
+    f_all = []
+    if focal_model is not None:
+        for j in fidx:
+            try:
+                f_all.append(focal_model(imgs[j]))
+            except Exception as e:                           # noqa: BLE001
+                print(f"  focal model failed on {name} frame {j}: {type(e).__name__}: {e}", flush=True)
+    f = float(np.median(f_all)) if f_all else None
     if f is None:
         f, focal_src = focal_from_hfov(Ww, DEFAULT_HFOV_DEG), f"assumed_hfov_{DEFAULT_HFOV_DEG:.0f}"
     idx = np.linspace(0, len(depths) - 1, min(25, len(depths))).astype(int)
@@ -228,7 +244,8 @@ def run_video(name, info, a, depth_model, focal_model, rng):
     np.savez(tmp, height_m=h, neck_xyz=xyz, plane=plane if plane is not None else np.full(4, np.nan),
              plane_inliers=n_inl, floor_rms_m=rms, normal_limit_deg=np.nan if lim is None else lim,
              focal_px=f, focal_source=focal_src, img_hw=np.array([Hh, Ww]), depth_model=DEPTH_MODEL,
-             n_src_frames=len(imgs), n_frames=len(dst_t))
+             n_src_frames=len(imgs), n_frames=len(dst_t), focal_all=np.asarray(f_all, float),
+             fp16=bool(getattr(depth_model, "fp16", False)))
     os.replace(tmp, out)
     return dict(name=name, frames=len(dst_t), valid=float(np.mean(np.isfinite(h))),
                 median_h=float(np.nanmedian(h)) if np.isfinite(h).any() else float("nan"),
@@ -244,11 +261,19 @@ def main(argv=None):
     p.add_argument("--device", default="cuda")
     p.add_argument("--batch", type=int, default=8)
     p.add_argument("--no_focal_model", action="store_true")
+    p.add_argument("--fp16", action="store_true", help="v2: depth model under float16 autocast (CUDA)")
+    p.add_argument("--focal_frames", type=int, default=1, help="v2: median focal over this many frames (v1: 1)")
+    p.add_argument("--shard", default="0/1", help="i/n: every n-th video from i (one process per GPU)")
+    p.add_argument("--datasets", nargs="*", default=None, help="only these OmniFall datasets")
     a = p.parse_args(argv)
     vids = json.load(open(a.segments))
-    names = sorted(n for n in vids if os.path.exists(os.path.join(a.npy_dir, f"{n}_raw_coco17.npy")))
-    print(f"{len(names)} videos with skeletons; depth model {DEPTH_MODEL}", flush=True)
-    dm = DepthModel(a.device)
+    names = sorted(n for n in vids if os.path.exists(os.path.join(a.npy_dir, f"{n}_raw_coco17.npy"))
+                   and (a.datasets is None or vids[n]["dataset"] in a.datasets))
+    si, sn = (int(x) for x in a.shard.split("/"))
+    names = names[si::sn]
+    print(f"{len(names)} videos with skeletons (shard {si}/{sn}); depth model {DEPTH_MODEL}; fp16 {a.fp16}; "
+          f"focal frames {a.focal_frames}", flush=True)
+    dm = DepthModel(a.device, fp16=a.fp16)
     fm = None
     if not a.no_focal_model:
         try:
@@ -264,7 +289,8 @@ def main(argv=None):
         rows.append(r)
         print(f"[{i}/{len(names)}] {n}: valid {r['valid']:.2f}, median {r['median_h']:.2f} m, floor rms "
               f"{r['floor_rms_cm']:.1f} cm, f {r['focal_px']} px ({r['focal']}) ({time.time() - t0:.0f} s)", flush=True)
-    json.dump(rows, open(os.path.join(a.out_dir, "height_report.json"), "w"), indent=1)
+    rep = "height_report.json" if sn == 1 else f"height_report_shard{si}of{sn}.json"
+    json.dump(rows, open(os.path.join(a.out_dir, rep), "w"), indent=1)
     print(f"done: {len(glob.glob(os.path.join(a.out_dir, '*_height.npz')))} height files", flush=True)
 
 

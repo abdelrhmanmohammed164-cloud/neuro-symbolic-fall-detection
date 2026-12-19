@@ -14,7 +14,7 @@ Only the files the two active models need. Earlier versions are in the git histo
 | `omnifall_data.py` | OmniFall labels: 16 classes to fall/not fall (fall and fallen = 1), segments to per-frame labels at 30 fps, the official OmniFall split in the format `train.py` reads |
 | `preprocess_omnifall.py` | OmniFall videos to the same skeleton files as URFD: RTMO-l at the video's own frame rate, then resampled to 30 fps. `--shard i/n` and a time budget for Kaggle sessions; finished videos are skipped |
 | `tests_omnifall.py` | 9 offline checks for the two files above (labels, resampling, names, split, one synthetic video end to end) |
-| `monocular_neck_height.py` | Neck height above the floor from one RGB camera (Depth-Anything-V2 Metric Indoor, Depth Pro focal length, RANSAC floor plane), the monocular counterpart of `kinect_neck_height.py` |
+| `monocular_neck_height.py` | Neck height above the floor from one RGB camera (Depth-Anything-V2 Metric Indoor, Depth Pro focal length, RANSAC floor plane), the monocular counterpart of `kinect_neck_height.py`. Round 2 options: `--fp16`, `--focal_frames 3`, `--shard i/n` |
 | `tests_monocular_height.py` | Geometry checks of the monocular height on synthetic scenes |
 | `evaluate_symbolic_omnifall.py` | Symbolic V3 on OmniFall: height sanity per class, URFD-fixed and refitted rules, fusion with the neural ensemble (validation only) |
 | `evaluate_test_omnifall.py` | One test evaluation of the models fixed on validation: neural ensemble, URFD fold-0 D symbolic, neural AND refit D fusion; first checks that the weights reproduce the validation probabilities |

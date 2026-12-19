@@ -131,6 +131,14 @@ def _():
     assert np.isnan(H).all()
 
 
+
+@test("focal frames: v1 takes the middle frame; v2 spreads k frames inside the video, ends skipped")
+def _():
+    assert M.focal_indices(101, 1) == [50]
+    assert M.focal_indices(101, 3) == [25, 50, 75]
+    assert M.focal_indices(2, 3) == [0, 1] and M.focal_indices(1, 3) == [0]
+
+
 def main():
     ok = 0
     for name, f in TESTS:
