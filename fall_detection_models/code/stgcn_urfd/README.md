@@ -17,6 +17,8 @@ Only the files the two active models need. Earlier versions are in the git histo
 | `monocular_neck_height.py` | Neck height above the floor from one RGB camera (Depth-Anything-V2 Metric Indoor, Depth Pro focal length, RANSAC floor plane), the monocular counterpart of `kinect_neck_height.py` |
 | `tests_monocular_height.py` | Geometry checks of the monocular height on synthetic scenes |
 | `evaluate_symbolic_omnifall.py` | Symbolic V3 on OmniFall: height sanity per class, URFD-fixed and refitted rules, fusion with the neural ensemble (validation only) |
+| `evaluate_test_omnifall.py` | One test evaluation of the models fixed on validation: neural ensemble, URFD fold-0 D symbolic, neural AND refit D fusion; first checks that the weights reproduce the validation probabilities |
+| `evaluate_segments_omnifall.py` | Scores the test predictions per annotated segment, as OmniFall Table 3 does (Fall or Fallen sensitivity, specificity, F1) |
 
 Outputs go to `processed_data/cfg_<fingerprint>/urfd_npy/`. A different configuration gets its own folder, and old outputs are never reused.
 
