@@ -47,3 +47,9 @@ component in the layout of the paper's Table 3, next to the paper's VideoMAE (OF
   The choice depends only on whether B finishes, never on any score.
 - After the overlap rule, UP-Fall keeps train 986, val 0, test 132 videos (every official val video was also in
   train), so UP-Fall plays no part in model selection.
+
+## Added 19 Dec, 21:20 UTC, before any test number
+- Run A finished training (27 min, 8 epochs). UP-Fall's third download stopped at once: Google Drive answered
+  every archive with a web page instead of the file, and a bug (no force on the retry) ended the run with 1 of
+  1118 videos. The bug is fixed and UP-Fall is tried once more, waiting 15 min between attempts.
+- Cut-off: if UP-Fall's frames are not ready by 20 Dec, 12:00 UTC, run B is dropped and run A is tested.

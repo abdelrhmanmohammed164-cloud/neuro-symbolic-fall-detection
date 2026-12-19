@@ -127,8 +127,9 @@ def main():
         k = 0
         while True:
             try:
+                # force=True after the first try: without it a folder holding one video counts as prepared
                 omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
-                                 workers=os.cpu_count())
+                                 workers=os.cpu_count(), force=k > 0)
                 break
             except RuntimeError as e:
                 k += 1
@@ -138,7 +139,7 @@ def main():
                 if time.time() - t0 > a.download_budget_h * 3600:
                     print("download budget reached; continuing with the videos encoded so far", flush=True)
                     break
-                time.sleep(120)
+                time.sleep(900)                        # Drive refusals last a while: wait 15 min
     else:
         try:
             omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
