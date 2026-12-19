@@ -80,6 +80,7 @@ def main():
     json.dump(vids, open(f"{out}/segments_{a.config}.json", "w"))
 
     root = f"{TMP}/omnifall"; vdir = f"{root}/{a.component}/video"
+    os.makedirs(vdir, exist_ok=True)
     omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
                      workers=os.cpu_count())
     shutil.rmtree(f"{TMP}/downloads", ignore_errors=True)

@@ -137,6 +137,7 @@ def main():
             os.symlink(hits[0], vdir)
         print("videos from", hits[0], flush=True)
     else:
+        os.makedirs(vdir, exist_ok=True)
         omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
                          workers=os.cpu_count())
     missing = [n for n, v in vids.items() if not os.path.exists(f"{ROOT}/{v['dataset']}/video/{v['path']}.mp4")]
