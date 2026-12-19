@@ -96,6 +96,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--component", required=True)
     ap.add_argument("--config", required=True)
+    ap.add_argument("--download_budget_h", type=float, default=9.0, help="up_fall: stop retrying after this")
+    ap.add_argument("--max_missing", type=float, default=0.02, help="fraction of videos allowed to be missing")
     a = ap.parse_args()
     t0 = time.time()
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "omnifall"], check=True)
@@ -119,13 +121,32 @@ def main():
 
     root = f"{TMP}/omnifall"; vdir = f"{root}/{a.component}/video"
     os.makedirs(vdir, exist_ok=True)
-    try:
-        omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
-                         workers=os.cpu_count())
-    except RuntimeError as e:                          # the package's own download was refused (403 / 503)
-        print("omnifall download failed:", e, "\n-> fallback download with curl", flush=True)
-        dl = fallback_download(a.component, f"{TMP}/fallback")
-        omnifall.prepare(a.component, consent=True, video_dir=vdir, archive=dl, workers=os.cpu_count())
+    if a.component == "up_fall":
+        # 1118 Google Drive archives: Drive sometimes refuses one for a while. The package resumes (it skips the
+        # recordings already encoded), so retry until done or the time budget ends, then keep what was encoded.
+        k = 0
+        while True:
+            try:
+                omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
+                                 workers=os.cpu_count())
+                break
+            except RuntimeError as e:
+                k += 1
+                have = sum(1 for v in vids.values() if os.path.exists(os.path.join(vdir, f"{v['path']}.mp4")))
+                print(f"prepare attempt {k} stopped ({(time.time() - t0) / 3600:.1f} h): {str(e)[:200]} | "
+                      f"{have}/{len(vids)} videos encoded so far", flush=True)
+                if time.time() - t0 > a.download_budget_h * 3600:
+                    print("download budget reached; continuing with the videos encoded so far", flush=True)
+                    break
+                time.sleep(120)
+    else:
+        try:
+            omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
+                             workers=os.cpu_count())
+        except RuntimeError as e:                      # the package's own download was refused (403 / 503)
+            print("omnifall download failed:", e, "\n-> fallback download with curl", flush=True)
+            dl = fallback_download(a.component, f"{TMP}/fallback")
+            omnifall.prepare(a.component, consent=True, video_dir=vdir, archive=dl, workers=os.cpu_count())
     shutil.rmtree(f"{TMP}/downloads", ignore_errors=True)
     print(f"videos ready after {(time.time() - t0) / 60:.0f} min", flush=True)
 
@@ -151,7 +172,7 @@ def main():
                minutes=round((time.time() - t0) / 60, 1), fps=FPS, short_side=SHORT, jpeg_quality=QUALITY)
     print(rep, flush=True)
     json.dump(rep, open(f"{out}/frames_report.json", "w"), indent=1)
-    assert len(missing) + len(errors) <= 0.02 * len(vids), "too many videos missing or broken"
+    assert len(missing) + len(errors) <= a.max_missing * len(vids), "too many videos missing or broken"
 
 
 if __name__ == "__main__":

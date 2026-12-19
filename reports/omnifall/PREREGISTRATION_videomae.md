@@ -37,3 +37,13 @@ replaces the round 2 plan (`PREREGISTRATION_round2.md`: ST-GCN plus symbolic str
 ## Test
 Once, after training ends: the selected checkpoint on each component's cross-subject test part, one row per
 component in the layout of the paper's Table 3, next to the paper's VideoMAE (OF-Staged CS) row.
+
+## Added before any training number (19 Dec, 19:35 UTC)
+- UP-Fall's videos come from 1118 Google Drive archives and the first download stopped after 2 h (Drive refused
+  an archive). The download is retried; videos Drive still refuses are left out and listed.
+- So that a result exists by the deadline, run A trains now on the components already prepared (CAUCAFall, EDF,
+  GMDCSA-24, Le2i, MCFD, OCCU), with exactly the settings above. Run B, the planned model, trains on the same
+  components plus UP-Fall when its frames are ready. Only one of them is tested: B if it finishes in time, else A.
+  The choice depends only on whether B finishes, never on any score.
+- After the overlap rule, UP-Fall keeps train 986, val 0, test 132 videos (every official val video was also in
+  train), so UP-Fall plays no part in model selection.
