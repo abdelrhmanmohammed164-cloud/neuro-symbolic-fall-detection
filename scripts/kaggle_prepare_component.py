@@ -93,6 +93,8 @@ def main():
     ap.add_argument("--component", required=True, help="omnifall dataset name, e.g. caucafall")
     ap.add_argument("--config", required=True, help="OmniFall config, e.g. caucafall-cs")
     ap.add_argument("--check_v1", action="store_true")
+    ap.add_argument("--videos_from", default=None,
+                    help="glob of an attached input holding omnifall/<component>/video (skips the download)")
     a = ap.parse_args()
     t0 = time.time()
     n_gpu = setup()
@@ -123,8 +125,15 @@ def main():
 
     # 2. videos
     vdir = f"{ROOT}/{a.component}/video"
-    omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
-                     workers=os.cpu_count())
+    hits = sorted(glob.glob(a.videos_from)) if a.videos_from else []
+    if hits:                                      # videos made by kaggle_download_component.py (CPU session)
+        os.makedirs(f"{ROOT}/{a.component}", exist_ok=True)
+        if not os.path.exists(vdir):
+            os.symlink(hits[0], vdir)
+        print("videos from", hits[0], flush=True)
+    else:
+        omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir=f"{TMP}/downloads",
+                         workers=os.cpu_count())
     missing = [n for n, v in vids.items() if not os.path.exists(f"{ROOT}/{v['dataset']}/video/{v['path']}.mp4")]
     print(len(vids) - len(missing), "of", len(vids), "videos found;", len(missing), "missing", missing[:5], flush=True)
     assert len(missing) <= 0.02 * len(vids), "too many videos missing"
