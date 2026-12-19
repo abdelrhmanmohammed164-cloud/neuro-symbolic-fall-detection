@@ -20,7 +20,10 @@ replaces the round 2 plan (`PREREGISTRATION_round2.md`: ST-GCN plus symbolic str
   frames and kept inside the video.
 - Evaluation clip per segment: one clip centred on the segment, built the same way.
 - Loss: cross-entropy without class weights. AdamW, learning rate 5e-5, weight decay 0.05, linear warm-up over the
-  first 10% of steps then cosine decay, batch 16, float16 mixed precision, 8 epochs, one seed (42).
+  first 10% of steps then cosine decay, batch 16 (micro-batches of 4 per GPU with gradient accumulation),
+  gradient norm clipped at 1, float16 mixed precision, 8 epochs, one seed (42). If 8 epochs do not fit one Kaggle
+  session (10.5 h budget), the number of epochs is cut to what fits, decided from the time of the first 200
+  training steps, before any validation number exists.
 - Model selection: the epoch with the highest 16-class balanced accuracy on the union of the validation parts.
 
 ## Deviations we cannot avoid
