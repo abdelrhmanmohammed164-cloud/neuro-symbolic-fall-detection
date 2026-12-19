@@ -42,7 +42,7 @@ def main():
     meta = f"{WORK}/labels_{a.config.replace('-', '_')}"; os.makedirs(meta, exist_ok=True)
     json.dump(split, open(f"{meta}/split_{a.config}.json", "w"), indent=1)
     json.dump(vids, open(f"{meta}/segments_{a.config}.json", "w"))
-    print(a.config, {k: len(v) for k, v in split["folds"][0].items()}, "videos", flush=True)
+    print(a.config, {k: len(split["folds"][0][k]) for k in ("train", "val", "test")}, "videos", flush=True)
     vdir = f"{WORK}/omnifall/{a.component}/video"; os.makedirs(vdir, exist_ok=True)
     omnifall.prepare(a.component, consent=True, video_dir=vdir, download_dir="/kaggle/temp/downloads",
                      workers=os.cpu_count())
