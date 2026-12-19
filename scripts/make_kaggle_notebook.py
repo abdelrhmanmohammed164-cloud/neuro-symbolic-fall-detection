@@ -32,7 +32,18 @@ WORK = "/kaggle/working"
 ROOT = f"{WORK}/omnifall"                 # videos: {ROOT}/{dataset}/video/{path}.mp4
 OUT = f"{WORK}/omnifall_npy"
 os.makedirs(ROOT, exist_ok=True); os.makedirs(OUT, exist_ok=True)
-!pip install -q omnifall rtmlib onnxruntime-gpu
+!pip install -q omnifall rtmlib
+# rtmlib pulls in the CPU build of onnxruntime, which hides the GPU build: swap them
+!pip uninstall -y -q onnxruntime onnxruntime-gpu
+!pip install -q onnxruntime-gpu
+# let onnxruntime find the CUDA / cuDNN libraries that ship as pip packages
+libdirs = sorted(glob.glob("/usr/local/lib/python3*/dist-packages/nvidia/*/lib"))
+os.environ["LD_LIBRARY_PATH"] = ":".join(libdirs + [os.environ.get("LD_LIBRARY_PATH", "")])
+print(len(libdirs), "nvidia lib folders added to LD_LIBRARY_PATH")
+chk = subprocess.run([sys.executable, "-c", "import onnxruntime as o; print(o.__version__, o.get_available_providers())"],
+                     capture_output=True, text=True)
+print(chk.stdout, chk.stderr[-500:])
+assert "CUDAExecutionProvider" in chk.stdout, "onnxruntime-gpu is not active; stopping before a slow CPU run"
 """)
 
 md("## 1. Project code (branch `omnifall`)")
@@ -150,7 +161,11 @@ part = m[m.label_coverage < 0.95]
 print(len(part), "videos with label coverage < 0.95 (frames without a segment count as not-fall):")
 print(part[["name", "frames", "label_coverage"]].to_string(index=False) if len(part) else "-")
 assert (m["label_coverage"] >= 0.5).all(), "a video is mostly unlabelled"
-assert (m.loc[m.is_fall_video, "fall_frames"] > 0).all(), "a Fall video has no fall frame"
+# The file name is not the label: OmniFall gives some "Fall" recordings no fall/fallen segment
+# (GMDCSA24 Subject_2 Fall_03). The labels decide; list such videos instead of stopping.
+nofall = m[m.is_fall_video & (m.fall_frames == 0)]
+print(len(nofall), '"Fall" videos with no fall/fallen segment in the OmniFall labels:', nofall["name"].tolist())
+assert m.loc[m.is_fall_video, "fall_frames"].gt(0).mean() > 0.9, "most Fall videos have no fall frame: labels broken?"
 low = m[m.person_rate < 0.8]
 print(len(low), "videos with a person in < 80% of frames:", low["name"].tolist()[:10])
 
